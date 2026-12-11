@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Toggle the Strata overlay: flip visibility if the app is running, else start it.
+# Safe to call from anywhere (this is what the Alt+Z shortcut runs).
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOCK="${XDG_STATE_HOME:-$HOME/.local/state}/strata-overlay/ctl.sock"
+
+# Ask a running instance to toggle; exit if it answered.
+if python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+s.settimeout(1.0)
+try:
+    s.connect(sys.argv[1])
+    s.sendall(b"toggle\n")
+except OSError:
+    sys.exit(1)
+' "$SOCK" 2>/dev/null; then
+    exit 0
+fi
+
+# Not running: launch it detached (it shows itself on first start).
+mkdir -p "$(dirname "$SOCK")"
+setsid nohup python3 "$DIR/overlay.py" >/dev/null 2>&1 < /dev/null &
+exit 0
