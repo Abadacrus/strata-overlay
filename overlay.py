@@ -495,6 +495,7 @@ class Overlay:
         self.win.set_default_size(WIDTH, -1)
         self.win.connect("key-press-event", self._on_key)
         self.win.connect("button-press-event", self._on_press)
+        self.win.connect("button-release-event", self._on_release)
         self.win.show_all()
 
         disp = Gdk.Display.get_default()
@@ -592,15 +593,27 @@ class Overlay:
 
     def show(self):
         self.win.show()
+        # mutter forgets the position of unmapped windows and re-centers them
+        # on map; snap back to the saved spot instead
+        pos = self.cfg.get("position")
+        if pos and self._pos_valid(pos):
+            self.win.move(int(pos["x"]), int(pos["y"]))
         self.win.present()
         return False
 
+    def _on_release(self, _w, event):
+        # drag ended: save immediately (debounce is backup, not the only path)
+        self._save_position()
+        return False
+
     def hide(self):
+        self._save_position()
         self.win.hide()
         return False
 
     def quit(self):
         self.stop = True
+        self._save_position()
         try:
             os.unlink(SOCK_PATH)
         except OSError:
