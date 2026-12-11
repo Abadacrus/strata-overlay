@@ -55,7 +55,8 @@ later presses toggle instantly). Or run `./toggle` directly.
 - **Alt+Z** or `./toggle` — show / hide
 - **⚙ gear** — settings pane (optional elements, saved to
   `~/.config/strata-overlay/config.json`)
-- **drag** — move the card (position persists while running)
+- **drag** — move the card; the position is saved to `config.json` and restored
+  on next start (stale/off-screen coordinates fall back to top-right)
 - **Esc** — hide
 - The window is skip-taskbar/skip-pager and not resizable.
 

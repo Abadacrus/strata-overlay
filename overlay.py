@@ -95,6 +95,9 @@ def load_config():
             cfg = json.load(f)
         base = default_config()
         base["elements"].update(cfg.get("elements", {}))
+        pos = cfg.get("position")
+        if isinstance(pos, dict):
+            base["position"] = pos
         return base
     except (OSError, ValueError):
         return default_config()
@@ -498,12 +501,17 @@ class Overlay:
         dname = disp.get_name() if disp is not None else "?"
         print(f"[strata-overlay] display backend: {dname}", file=sys.stderr, flush=True)
 
-        # top-right of the primary monitor's work area
-        if disp is not None:
+        # saved position, else top-right of the primary monitor's work area
+        pos = self.cfg.get("position")
+        if pos and self._pos_valid(pos):
+            self.win.move(int(pos["x"]), int(pos["y"]))
+        elif disp is not None:
             mon = disp.get_monitor(0)
             if mon is not None:
                 wa = mon.get_workarea()
                 self.win.move(wa.x + wa.width - WIDTH - MARGIN, wa.y + MARGIN)
+        self._save_id = 0
+        self.win.connect("configure-event", self._on_configure)
 
     # ---------- settings ----------
 
@@ -526,6 +534,40 @@ class Overlay:
         self.last.set_visible(bool(els.get("last")))
         self.spark.set_visible(bool(els.get("spark")))
         self.pcie_label.set_visible(bool(els.get("pcie")))
+
+    # ---------- position persistence ----------
+
+    def _on_configure(self, _w, event):
+        # dragging fires many configure events; debounce the save
+        if self._save_id:
+            GLib.source_remove(self._save_id)
+        self._save_id = GLib.timeout_add(400, self._save_position)
+        return False
+
+    def _save_position(self):
+        self._save_id = 0
+        try:
+            x, y = self.win.get_position()
+        except Exception:
+            return False
+        self.cfg["position"] = {"x": int(x), "y": int(y)}
+        save_config(self.cfg)
+        return False
+
+    def _pos_valid(self, pos):
+        """Saved coords must land on some monitor, else fall back to default."""
+        disp = Gdk.Display.get_default()
+        if disp is None:
+            return False
+        x, y = int(pos.get("x", -1)), int(pos.get("y", -1))
+        for i in range(disp.get_n_monitors()):
+            m = disp.get_monitor(i)
+            if m is None:
+                continue
+            g = m.get_geometry()
+            if g.x <= x <= g.x + g.width and g.y <= y <= g.y + g.height:
+                return True
+        return False
 
     # ---------- interaction ----------
 
